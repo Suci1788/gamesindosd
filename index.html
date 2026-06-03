@@ -1,0 +1,921 @@
+import React, { useState, useEffect } from 'react';
+import { 
+  BookOpen, 
+  Map, 
+  CheckCircle, 
+  XCircle, 
+  User, 
+  Award, 
+  Play, 
+  ArrowRight, 
+  Volume2, 
+  HelpCircle, 
+  Camera, 
+  Check, 
+  Mail, 
+  FileText, 
+  Compass, 
+  Lightbulb, 
+  ChevronRight, 
+  Star, 
+  Sparkles,
+  RefreshCw,
+  MessageSquare,
+  Globe,
+  Card,
+  CreditCard,
+  Grid
+} from 'lucide-react';
+
+export default function App() {
+  // Game States
+  const [gameState, setGameState] = useState('welcome'); // welcome, map, play, feedback, finished
+  const [playerName, setPlayerName] = useState('');
+  const [currentIsland, setCurrentIsland] = useState(0);
+  const [currentQuestionIdx, setCurrentQuestionIdx] = useState(0);
+  const [score, setScore] = useState(0);
+  const [selectedAnswer, setSelectedAnswer] = useState(null);
+  const [showExplanation, setShowExplanation] = useState(false);
+  const [isAnswerCorrect, setIsAnswerCorrect] = useState(false);
+  const [completedIslands, setCompletedIslands] = useState([]);
+  const [draggedItems, setDraggedItems] = useState([]); // for drag & drop or ordering questions
+  const [customInput, setCustomInput] = useState(''); // for custom short answer/text questions
+  
+  // Game Audio/Speech feedback (using SpeechSynthesis if available)
+  const speakText = (text) => {
+    if ('speechSynthesis' in window) {
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.lang = 'id-ID';
+      window.speechSynthesis.speak(utterance);
+    }
+  };
+
+  // 4 Main Adventure Islands with all requested learning indicators
+  const islands = [
+    {
+      id: 1,
+      name: "Pulau Hutan Dongeng",
+      description: "Membaca cerita menarik, mengenali tokoh, dan belajar kosakata baru serta kalimat langsung!",
+      color: "from-emerald-400 to-green-600",
+      icon: "🌳",
+      challenges: [
+        {
+          type: "multiple-choice",
+          indicator: "Disajikan teks cerita, peserta didik dapat menemukan informasi dalam teks & menentukan tokoh",
+          context: "Teks Cerita:\nDi sebuah hutan yang rindang, Kiko si Kelinci Kecil selalu mengagumi Tobi si Kura-kura yang bijaksana. Suatu sore, Kiko bertanya bagaimana cara Tobi selalu tenang saat menghadapi masalah. Tobi tersenyum lalu berkata, 'Kuncinya adalah selalu berpikir sebelum melangkah.'",
+          question: "Siapakah tokoh yang digambarkan sangat bijaksana dalam cerita di atas?",
+          options: [
+            { id: "A", text: "Kiko si Kelinci Kecil" },
+            { id: "B", text: "Tobi si Kura-kura" },
+            { id: "C", text: "Kancil yang cerdik" },
+            { id: "D", text: "Ibu Kiko" }
+          ],
+          correctAnswer: "B",
+          explanation: "Dalam cerita tertulis bahwa 'Tobi si Kura-kura yang bijaksana'. Jadi, tokoh yang bijaksana adalah Tobi.",
+          hint: "Baca bagian awal kalimat pertama dari teks dongeng di atas!"
+        },
+        {
+          type: "multiple-choice",
+          indicator: "Disajikan teks, peserta didik dapat memahami arti kosakata baru",
+          context: "Kata Kunci: 'Kiko sangat kagum akan kegesitan tupai yang melompat di dahan pohon.'",
+          question: "Apakah arti dari kata 'gesit' pada kalimat di atas?",
+          options: [
+            { id: "A", text: "Sangat lambat" },
+            { id: "B", text: "Lincah dan cepat" },
+            { id: "C", text: "Suka melamun" },
+            { id: "D", text: "Kuat dan berat" }
+          ],
+          correctAnswer: "B",
+          explanation: "Gesit berarti giat, lincah, dan cepat dalam bergerak.",
+          hint: "Pikirkan bagaimana cara tupai melompat dengan cepat dari dahan ke dahan."
+        },
+        {
+          type: "multiple-choice",
+          indicator: "Disajikan teks, peserta didik dapat mengubah kosakata ke bentuk lain",
+          context: "Kata Dasar: 'sapu'",
+          question: "Bagaimana bentuk kata 'sapu' jika diubah menjadi kata kerja tindakan yang dilakukan oleh seseorang?",
+          options: [
+            { id: "A", text: "Disapukan" },
+            { id: "B", text: "Penyapu" },
+            { id: "C", text: "Menyapu" },
+            { id: "D", text: "Sapuan" }
+          ],
+          correctAnswer: "C",
+          explanation: "Kata dasar 'sapu' mendapat imbuhan me- (meng-) menjadi 'menyapu' yang menunjukkan tindakan aktif.",
+          hint: "Imbuhan apa yang kita gunakan jika kita sedang melakukan kegiatan membersihkan lantai menggunakan sapu?"
+        },
+        {
+          type: "multiple-choice",
+          indicator: "Peserta didik dapat mengidentifikasi perbedaan kalimat langsung dan tidak langsung",
+          context: "Perhatikan dua kalimat ini:\n1) Ibu berkata, 'Budi, cepat rapikan mainanmu!'\n2) Ibu menyuruh Budi untuk segera merapikan mainannya.",
+          question: "Manakah pernyataan yang benar tentang kedua kalimat di atas?",
+          options: [
+            { id: "A", text: "Kalimat 1 adalah kalimat tidak langsung, Kalimat 2 kalimat langsung" },
+            { id: "B", text: "Kedua kalimat merupakan kalimat langsung" },
+            { id: "C", text: "Kalimat 1 adalah kalimat langsung, Kalimat 2 kalimat tidak langsung" },
+            { id: "D", text: "Kedua kalimat merupakan kalimat tidak langsung" }
+          ],
+          correctAnswer: "C",
+          explanation: "Kalimat langsung ditandai dengan tanda petik ganda (\"...\"), sedangkan kalimat tidak langsung menceritakan kembali ucapan seseorang tanpa tanda petik.",
+          hint: "Tanda petik dua ('...') adalah ciri utama dari kalimat langsung."
+        },
+        {
+          type: "multiple-choice",
+          indicator: "Disajikan gambar/ilustrasi situasi, peserta didik dapat menentukan kalimat langsung",
+          context: "Gambar Situasi: [Seorang guru tersenyum di depan kelas dan berkata kepada para siswa agar mengumpulkan tugas hari ini]",
+          question: "Kalimat langsung yang paling tepat sesuai dengan situasi di atas adalah...",
+          options: [
+            { id: "A", text: "Guru berkata bahwa murid-murid boleh pulang sekolah." },
+            { id: "B", text: "Ibu Guru berkata, 'Anak-anak, silakan kumpulkan tugas kalian hari ini!'" },
+            { id: "C", text: "'Jangan bermain di dalam kelas!' teriak Pak Guru." },
+            { id: "D", text: "Apakah siswa sudah menyelesaikan semua tugasnya?" }
+          ],
+          correctAnswer: "B",
+          explanation: "Kalimat langsung menggunakan tanda petik dan isinya pas dengan ucapan guru menyuruh mengumpulkan tugas secara ramah (tersenyum).",
+          hint: "Cari kalimat yang menggunakan tanda petik dan berisi instruksi mengumpulkan tugas."
+        }
+      ]
+    },
+    {
+      id: 2,
+      name: "Pulau Pesan & Wawancara",
+      description: "Belajar membuat poster keren, memahami kalimat anjuran/larangan, dan bermain peran sebagai wartawan cilik!",
+      color: "from-amber-400 to-orange-600",
+      icon: "📢",
+      challenges: [
+        {
+          type: "multiple-choice",
+          indicator: "Peserta didik dapat memahami pengertian poster",
+          context: "Definisi Media Visual",
+          question: "Apakah yang dimaksud dengan poster?",
+          options: [
+            { id: "A", text: "Surat rahasia yang dikirimkan lewat pos kepada teman dekat" },
+            { id: "B", text: "Karya seni berupa gambar dan tulisan pendek yang menarik untuk dipajang di tempat umum" },
+            { id: "C", text: "Buku cerita tebal yang menceritakan sejarah masa lalu" },
+            { id: "D", text: "Percakapan antara dua orang yang direkam di televisi" }
+          ],
+          correctAnswer: "B",
+          explanation: "Poster adalah plakat berisi pengumuman, ajakan, atau iklan berupa gambar dan tulisan yang ditempel di dinding tempat umum.",
+          hint: "Poster sering kita lihat di dinding sekolah atau mading, penuh warna dan gambar menarik."
+        },
+        {
+          type: "poster-analysis",
+          indicator: "Disajikan poster, peserta didik dapat menentukan isi poster",
+          // Visual custom poster simulation inside context or rendered beautifully
+          posterText: "MATIKAN KRAN JIKA TIDAK DIGUNAKAN! SETETES AIR SANGAT BERHARGA BAGI KEHIDUPAN KITA.",
+          posterTheme: "green",
+          question: "Berdasarkan poster di samping, apa pesan atau ajakan utama yang ingin disampaikan?",
+          options: [
+            { id: "A", text: "Mengajak kita untuk mandi sesering mungkin" },
+            { id: "B", text: "Menyarankan untuk membeli air minum kemasan" },
+            { id: "C", text: "Mengajak kita menghemat air dengan mematikan kran air" },
+            { id: "D", text: "Melarang orang untuk mencuci tangan" }
+          ],
+          correctAnswer: "C",
+          explanation: "Pesan utama poster tersebut adalah ajakan untuk menghemat air dengan mematikan kran jika sudah selesai dipakai.",
+          hint: "Perhatikan teks 'MATIKAN KRAN' dan 'SETETES AIR SANGAT BERHARGA'."
+        },
+        {
+          type: "multiple-choice",
+          indicator: "Peserta didik dapat mengidentifikasi peran dalam kegiatan wawancara",
+          context: "Deni sedang mengajukan beberapa pertanyaan kepada Pak Tani tentang cara menanam padi yang benar.",
+          question: "Dalam kegiatan wawancara di atas, siapakah yang berperan sebagai 'Narasumber'?",
+          options: [
+            { id: "A", text: "Deni" },
+            { id: "B", text: "Pak Tani" },
+            { id: "C", text: "Padi" },
+            { id: "D", text: "Penonton" }
+          ],
+          correctAnswer: "B",
+          explanation: "Narasumber adalah orang yang memberikan informasi (menjawab pertanyaan), yaitu Pak Tani. Deni bertindak sebagai Pewawancara.",
+          hint: "Narasumber adalah sumber informasi yang diwawancarai karena ahli di bidangnya."
+        },
+        {
+          type: "multiple-choice",
+          indicator: "Disajikan ilustrasi, peserta didik dapat menentukan tujuan wawancara",
+          context: "Ilustrasi: Lani pergi menemui dokter hewan di kliniknya. Lani membawa catatan kecil dan bertanya tentang cara merawat kelinci peliharaan agar tetap sehat.",
+          question: "Apakah tujuan dari kegiatan wawancara yang dilakukan oleh Lani?",
+          options: [
+            { id: "A", text: "Untuk membeli obat kelinci yang mahal" },
+            { id: "B", text: "Untuk bermain-main dengan hewan di klinik dokter" },
+            { id: "C", text: "Untuk mendapatkan informasi akurat tentang cara merawat kelinci dengan benar" },
+            { id: "D", text: "Untuk mendaftarkan kelincinya ikut perlombaan lari" }
+          ],
+          correctAnswer: "C",
+          explanation: "Wawancara bertujuan mengumpulkan informasi tepercaya dari narasumber (dokter hewan) mengenai topik tertentu (merawat kelinci).",
+          hint: "Pikirkan mengapa Lani bertanya langsung kepada ahlinya (dokter hewan)."
+        },
+        {
+          type: "multiple-choice",
+          indicator: "Disajikan gambar/situasi, peserta didik dapat membuat pertanyaan wawancara",
+          context: "Situasi: Kamu ingin mewawancarai seorang Polisi Lalu Lintas tentang cara menyeberang jalan raya dengan aman.",
+          question: "Kalimat tanya wawancara yang paling santun dan tepat untuk situasi tersebut adalah...",
+          options: [
+            { id: "A", text: "Kenapa Bapak jadi polisi? Gajinya berapa ya?" },
+            { id: "B", text: "Bagaimana cara menyeberang jalan raya yang aman bagi anak-anak sekolah, Pak?" },
+            { id: "C", text: "Hei polisi, jalanan mana yang paling ramai hari ini?" },
+            { id: "D", text: "Kapan saya boleh menyetir mobil sendiri di jalan raya?" }
+          ],
+          correctAnswer: "B",
+          explanation: "Kalimat pilihan B menanyakan informasi yang relevan sesuai tujuan wawancara dengan bahasa yang sopan menggunakan kata tanya 'Bagaimana'.",
+          hint: "Gunakan kata tanya yang sopan dan langsung mengarah pada topik menyeberang dengan aman."
+        }
+      ]
+    },
+    {
+      id: 3,
+      name: "Pulau Tata Bahasa & Hewan",
+      description: "Mengenal ciri-hari hewan kesayangan, menggunakan kata penghubung (konjungsi), dan menyusun kalimat imbauan!",
+      color: "from-sky-400 to-indigo-600",
+      icon: "🐾",
+      challenges: [
+        {
+          type: "multiple-choice",
+          indicator: "Disajikan pernyataan, peserta didik dapat memahami kalimat anjuran dan larangan",
+          context: "Aturan di Perpustakaan Sekolah:\n1. Sebaiknya kembalikan buku tepat waktu agar teman lain bisa meminjamnya.\n2. Dilarang berisik di dalam ruang perpustakaan!",
+          question: "Pilihlah analisis yang tepat mengenai kedua kalimat di atas!",
+          options: [
+            { id: "A", text: "Kalimat 1 adalah kalimat larangan, Kalimat 2 adalah kalimat anjuran" },
+            { id: "B", text: "Kedua kalimat merupakan kalimat larangan keras" },
+            { id: "C", text: "Kalimat 1 adalah kalimat anjuran, Kalimat 2 adalah kalimat larangan" },
+            { id: "D", text: "Kedua kalimat adalah kalimat pemberitahuan biasa" }
+          ],
+          correctAnswer: "C",
+          explanation: "Kalimat 1 memakai kata 'Sebaiknya' (anjuran/saran), sedangkan Kalimat 2 memakai kata 'Dilarang' (larangan).",
+          hint: "Kata kunci 'Sebaiknya' menandakan saran/anjuran, sedangkan 'Dilarang' menandakan larangan."
+        },
+        {
+          type: "multiple-choice",
+          indicator: "Disajikan gambar/situasi, peserta didik dapat menentukan kalimat larangan",
+          context: "Situasi di Taman Bunga: Ada papan bergambar bunga mawar yang dicoret merah merah silang.",
+          question: "Kalimat larangan yang tepat untuk dipasang pada papan tanda tersebut adalah...",
+          options: [
+            { id: "A", text: "Harap siram bunga ini setiap sore hari!" },
+            { id: "B", text: "Dilarang memetik bunga di area taman ini!" },
+            { id: "C", text: "Silakan foto bersama bunga-bunga yang indah!" },
+            { id: "D", text: "Bunga mawar ini sangat harum baunya." }
+          ],
+          correctAnswer: "B",
+          explanation: "Gambar bunga dicoret silang mengindikasikan larangan memetik bunga agar taman tetap indah.",
+          hint: "Tanda silang merah biasanya mengindikasikan kata 'Jangan' atau 'Dilarang'."
+        },
+        {
+          type: "multiple-choice",
+          indicator: "Disajikan teks, peserta didik dapat menyebutkan ciri-ciri hewan & mendeskripsikannya",
+          context: "Teks Deskripsi:\nAku adalah hewan mamalia darat yang bertubuh sangat besar. Aku memiliki hidung yang sangat panjang disebut belalai, serta daun telinga yang lebar menyerupai kipas.",
+          question: "Hewan apakah yang sedang dideskripsikan pada teks tersebut?",
+          options: [
+            { id: "A", text: "Jerapah" },
+            { id: "B", text: "Gajah" },
+            { id: "C", text: "Singa" },
+            { id: "D", text: "Kucing" }
+          ],
+          correctAnswer: "B",
+          explanation: "Ciri fisik gajah yang paling menonjol adalah tubuh besar, memiliki belalai panjang, dan telinga yang sangat lebar.",
+          hint: "Pikirkan hewan besar yang memiliki belalai panjang untuk mengambil makanan."
+        },
+        {
+          type: "multiple-choice",
+          indicator: "Peserta didik dapat menentukan cara menemukan ide pokok",
+          context: "Materi Kelas 3: Menentukan Ide Pokok Paragraf",
+          question: "Di manakah langkah pertama yang paling tepat untuk menemukan ide pokok dari sebuah paragraf?",
+          options: [
+            { id: "A", text: "Menghitung jumlah seluruh kata dalam paragraf" },
+            { id: "B", text: "Membaca seluruh kalimat dalam paragraf dengan cermat dan mencari kalimat utamanya" },
+            { id: "C", text: "Melihat gambar ilustrasi di samping cerita tanpa membaca teks" },
+            { id: "D", text: "Menulis ulang seluruh isi paragraf di buku latihan" }
+          ],
+          correctAnswer: "B",
+          explanation: "Ide pokok ditemukan dengan membaca paragraf secara saksama untuk mengidentifikasi gagasan utama atau kalimat utamanya.",
+          hint: "Kita harus membaca teks dengan saksama dahulu sebelum menyimpulkan isinya."
+        },
+        {
+          type: "multiple-choice",
+          indicator: "Disajikan kalimat rumpang, peserta didik dapat menentukan konjungsi (kata hubung) yang tepat",
+          context: "Kalimat Rumpang: 'Rian ingin pergi bermain sepak bola di lapangan, ______ ibunya menyuruhnya menyelesaikan PR matematika terlebih dahulu.'",
+          question: "Kata hubung (konjungsi) yang paling tepat untuk melengkapi kalimat di atas adalah...",
+          options: [
+            { id: "A", text: "dan" },
+            { id: "B", text: "tetapi" },
+            { id: "C", text: "atau" },
+            { id: "D", text: "sehingga" }
+          ],
+          correctAnswer: "B",
+          explanation: "Konjungsi pertentangan 'tetapi' cocok digunakan karena menunjukkan pertentangan antara keinginan Rian dan perintah ibunya.",
+          hint: "Kalimat ini menunjukkan situasi yang berlawanan atau hambatan terhadap rencana bermain."
+        }
+      ]
+    },
+    {
+      id: 4,
+      name: "Pulau Surat & Dunia Digital",
+      description: "Membedakan bagian surat pribadi, belajar menggunakan teknologi internet sehat, serta membaca tabel informasi!",
+      color: "from-purple-400 to-fuchsia-600",
+      icon: "✉️",
+      challenges: [
+        {
+          type: "multiple-choice",
+          indicator: "Peserta didik dapat mengidentifikasi bagian-bagian surat pribadi",
+          context: "Bagian Surat:\n'Bandung, 10 Maret 2026\n\nUntuk Sahabatku, Tiara di Jakarta'",
+          question: "Disebut apakah bagian surat pribadi yang ditulis di bagian paling atas tersebut?",
+          options: [
+            { id: "A", text: "Isi surat utama" },
+            { id: "B", text: "Tempat, tanggal penulisan surat, dan alamat tujuan" },
+            { id: "C", text: "Salam penutup surat" },
+            { id: "D", text: "Nama pengirim surat" }
+          ],
+          correctAnswer: "B",
+          explanation: "'Bandung, 10 Maret 2026' adalah tempat dan tanggal penulisan surat, sedangkan 'Untuk Sahabatku, Tiara...' adalah alamat tujuan penerima.",
+          hint: "Bagian ini memberitahukan di mana dan kapan surat ditulis serta siapa yang akan menerima surat."
+        },
+        {
+          type: "multiple-choice",
+          indicator: "Disajikan kalimat rumpang surat pribadi, peserta didik dapat melengkapinya",
+          context: "Kutipan Surat: 'Halo Tiara, apa kabarmu di sana? Semoga kamu sehat selalu ya. Oh ya, bulan depan aku berencana berkunjung ke rumah nenekmu, __________?'",
+          question: "Pertanyaan penutup surat yang paling cocok untuk melengkapi bagian rumpang di atas adalah...",
+          options: [
+            { id: "A", text: "apakah kamu mau ikut pergi bersamaku" },
+            { id: "B", text: "mengapa kamu tidak suka membaca buku" },
+            { id: "C", text: "berapa harga sepatu barumu" },
+            { id: "D", text: "kapan ayahmu akan berangkat bekerja" }
+          ],
+          correctAnswer: "A",
+          explanation: "Pertanyaan 'apakah kamu mau ikut pergi bersamaku' sangat relevan dengan kalimat sebelumnya tentang rencana mengunjungi rumah nenek.",
+          hint: "Pilihlah kalimat yang menyambung ide 'berkunjung ke rumah nenek' dengan mengajak sang sahabat."
+        },
+        {
+          type: "multiple-choice",
+          indicator: "Peserta didik dapat menjelaskan manfaat internet sehat dan kosakata teknologi",
+          context: "Era Digital: Penggunaan internet untuk belajar mandiri di rumah.",
+          question: "Manakah manfaat utama penggunaan jaringan internet yang sehat bagi seorang siswa SD kelas 3?",
+          options: [
+            { id: "A", text: "Bisa bermain game online seharian penuh tanpa istirahat" },
+            { id: "B", text: "Mencari video edukasi sains menarik dan bahan belajar tambahan" },
+            { id: "C", text: "Melihat konten dewasa yang belum sesuai untuk usia anak" },
+            { id: "D", text: "Mengirimkan pesan ejekan kepada teman sekolah" }
+          ],
+          correctAnswer: "B",
+          explanation: "Manfaat positif internet sehat untuk pelajar adalah membantu menambah wawasan ilmu pengetahuan melalui video edukasi dan bahan belajar.",
+          hint: "Fokus pada hal baik yang membantu prestasi sekolahmu."
+        },
+        {
+          type: "table-analysis",
+          indicator: "Disajikan tabel, peserta didik dapat membaca dan menentukan informasi",
+          tableData: [
+            { nama: "Budi", hobi: "Membaca", durasi: "30 Menit" },
+            { nama: "Siti", hobi: "Menggambar", durasi: "60 Menit" },
+            { nama: "Edo", hobi: "Bersepeda", durasi: "45 Menit" }
+          ],
+          question: "Berdasarkan tabel kegemaran anak di samping, siapakah anak yang melakukan hobinya dengan durasi paling lama?",
+          options: [
+            { id: "A", text: "Budi" },
+            { id: "B", text: "Siti" },
+            { id: "C", text: "Edo" },
+            { id: "D", text: "Semua sama saja" }
+          ],
+          correctAnswer: "B",
+          explanation: "Siti memiliki durasi hobi terlama yaitu 60 Menit (1 jam), dibanding Edo (45 menit) dan Budi (30 menit).",
+          hint: "Perhatikan kolom 'durasi' dan cari angka yang paling besar!"
+        },
+        {
+          type: "multiple-choice",
+          indicator: "Disajikan gambar, peserta didik dapat menyebutkan isi/unsur kartu nama",
+          context: "Kartu Nama Mini:\n-----------------------------------\n| DR. AMINAH WIDODO                |\n| Dokter Anak Spesialis           |\n| No. Telp: 0812-3456-7890         |\n-----------------------------------",
+          question: "Apakah informasi penting yang TIDAK tertulis pada kartu nama di atas?",
+          options: [
+            { id: "A", text: "Nama lengkap pemilik kartu" },
+            { id: "B", text: "Profesi atau pekerjaan pemilik" },
+            { id: "C", text: "Alamat email dan akun media sosial" },
+            { id: "D", text: "Nomor telepon yang bisa dihubungi" }
+          ],
+          correctAnswer: "C",
+          explanation: "Nama (Dr. Aminah), Profesi (Dokter Anak), dan No. Telp tertulis jelas. Sementara alamat email/sosmed tidak dicantumkan.",
+          hint: "Baca semua tulisan yang ada di dalam kotak kartu nama tersebut dengan teliti."
+        }
+      ]
+    }
+  ];
+
+  const startPlaying = (name) => {
+    if (name.trim() === '') {
+      alert("Masukkan namamu terlebih dahulu ya!");
+      return;
+    }
+    setPlayerName(name);
+    setGameState('map');
+  };
+
+  const selectIsland = (idx) => {
+    setCurrentIsland(idx);
+    setCurrentQuestionIdx(0);
+    setSelectedAnswer(null);
+    setShowExplanation(false);
+    setGameState('play');
+  };
+
+  const handleAnswerSelection = (answerId) => {
+    if (showExplanation) return; // Prevent changing answer after submission
+    setSelectedAnswer(answerId);
+  };
+
+  const checkAnswer = () => {
+    const currentChallenge = islands[currentIsland].challenges[currentQuestionIdx];
+    const correct = selectedAnswer === currentChallenge.correctAnswer;
+    setIsAnswerCorrect(correct);
+    if (correct) {
+      setScore(score + 10);
+      speakText("Luar biasa, jawabanmu benar!");
+    } else {
+      speakText("Wah, coba lagi di pertanyaan selanjutnya ya!");
+    }
+    setShowExplanation(true);
+  };
+
+  const nextQuestion = () => {
+    const currentIslandData = islands[currentIsland];
+    if (currentQuestionIdx + 1 < currentIslandData.challenges.length) {
+      setCurrentQuestionIdx(currentQuestionIdx + 1);
+      setSelectedAnswer(null);
+      setShowExplanation(false);
+    } else {
+      // Completed this island!
+      if (!completedIslands.includes(currentIsland)) {
+        setCompletedIslands([...completedIslands, currentIsland]);
+      }
+      setGameState('feedback');
+    }
+  };
+
+  const restartGame = () => {
+    setPlayerName('');
+    setCurrentIsland(0);
+    setCurrentQuestionIdx(0);
+    setScore(0);
+    setSelectedAnswer(null);
+    setShowExplanation(false);
+    setCompletedIslands([]);
+    setGameState('welcome');
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-100 font-sans text-slate-800 flex flex-col justify-between">
+      {/* Top Header */}
+      <header className="bg-white shadow-md border-b-4 border-amber-400 py-4 px-6 sticky top-0 z-50">
+        <div className="max-w-5xl mx-auto flex justify-between items-center">
+          <div className="flex items-center space-x-3">
+            <span className="text-3xl">🎒</span>
+            <div>
+              <h1 className="text-xl md:text-2xl font-bold text-indigo-700 tracking-tight flex items-center gap-1">
+                Bahasa Indonesia Ceria <Sparkles className="text-amber-500 w-5 h-5 fill-amber-400" />
+              </h1>
+              <p className="text-xs text-slate-500 font-semibold">Kelas 3 Sekolah Dasar</p>
+            </div>
+          </div>
+
+          {playerName && (
+            <div className="flex items-center space-x-4">
+              <div className="bg-indigo-50 border border-indigo-200 py-1.5 px-3 rounded-full flex items-center space-x-2">
+                <User className="w-4 h-4 text-indigo-600" />
+                <span className="text-sm font-bold text-indigo-800">{playerName}</span>
+              </div>
+              <div className="bg-amber-50 border border-amber-200 py-1.5 px-3 rounded-full flex items-center space-x-1.5">
+                <Star className="w-4 h-4 text-amber-500 fill-amber-400" />
+                <span className="text-sm font-bold text-amber-700">{score} Poin</span>
+              </div>
+            </div>
+          )}
+        </div>
+      </header>
+
+      {/* Main Body */}
+      <main className="flex-grow max-w-5xl w-full mx-auto p-4 md:p-6">
+        
+        {/* Welcome & Register Screen */}
+        {gameState === 'welcome' && (
+          <div className="bg-white rounded-3xl shadow-xl border-2 border-slate-200 p-8 text-center max-w-md mx-auto my-8 transform transition-all duration-300 hover:shadow-2xl">
+            <div className="w-24 h-24 bg-gradient-to-tr from-amber-400 to-indigo-600 rounded-2xl mx-auto flex items-center justify-center text-5xl shadow-lg mb-6">
+              ✏️
+            </div>
+            <h2 className="text-3xl font-black text-slate-800 mb-3">Ayo Berpetualang!</h2>
+            <p className="text-slate-600 mb-6 font-medium">
+              Tantang dirimu menguasai pelajaran Bahasa Indonesia yang asyik lewat permainan seru!
+            </p>
+            
+            <div className="text-left mb-6">
+              <label className="block text-sm font-bold text-slate-700 mb-2">Tulis Namamu di sini:</label>
+              <input 
+                type="text" 
+                value={playerName}
+                onChange={(e) => setPlayerName(e.target.value)}
+                placeholder="Contoh: Rian" 
+                className="w-full px-4 py-3 rounded-xl border-2 border-slate-300 focus:border-indigo-500 focus:outline-none font-bold text-lg transition duration-200 text-center"
+              />
+            </div>
+
+            <button
+              onClick={() => startPlaying(playerName)}
+              className="w-full bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white font-black py-4 rounded-xl shadow-lg hover:shadow-xl transform hover:-translate-y-0.5 transition duration-150 flex items-center justify-center space-x-2 text-lg"
+            >
+              <span>Mulai Petualangan</span>
+              <Play className="w-5 h-5 fill-current" />
+            </button>
+
+            <div className="mt-6 flex justify-center space-x-2 text-xs text-slate-400 font-semibold">
+              <span>📚 Menyelaraskan Kurikulum Merdeka</span>
+              <span>•</span>
+              <span>💡 Penuh Warna & Edukatif</span>
+            </div>
+          </div>
+        )}
+
+        {/* Adventure Map Selection */}
+        {gameState === 'map' && (
+          <div className="animate-fade-in">
+            <div className="text-center mb-8">
+              <h2 className="text-2xl md:text-3xl font-extrabold text-slate-800 flex items-center justify-center gap-2">
+                <Map className="text-indigo-600 w-8 h-8" /> Peta Petualangan Belajar
+              </h2>
+              <p className="text-slate-600 font-semibold mt-1">Pilihlah salah satu pulau tantangan untuk mulai belajar dan kumpulkan skor tertinggi!</p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              {islands.map((island, idx) => {
+                const isCompleted = completedIslands.includes(idx);
+                return (
+                  <div 
+                    key={island.id}
+                    className="bg-white rounded-3xl shadow-md border-2 border-slate-200 overflow-hidden hover:shadow-xl transition-all duration-300 flex flex-col justify-between"
+                  >
+                    <div className={`p-6 bg-gradient-to-r ${island.color} text-white flex items-center space-x-4`}>
+                      <span className="text-4xl filter drop-shadow">{island.icon}</span>
+                      <div>
+                        <span className="text-xs font-black tracking-wider uppercase bg-white/20 px-2 py-0.5 rounded-full">
+                          Pulau {idx + 1}
+                        </span>
+                        <h3 className="text-xl font-black mt-1">{island.name}</h3>
+                      </div>
+                    </div>
+                    
+                    <div className="p-6 flex-grow">
+                      <p className="text-slate-600 font-medium mb-4 text-sm">{island.description}</p>
+                      
+                      <div className="border-t border-slate-100 pt-4 flex justify-between items-center">
+                        <span className="text-xs font-bold text-slate-400 flex items-center gap-1">
+                          <BookOpen className="w-3.5 h-3.5" /> {island.challenges.length} Tantangan Seru
+                        </span>
+                        {isCompleted && (
+                          <span className="text-xs font-bold text-emerald-600 bg-emerald-50 px-2.5 py-1 rounded-full flex items-center gap-1">
+                            <CheckCircle className="w-3.5 h-3.5" /> Selesai
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="px-6 pb-6 pt-0">
+                      <button
+                        onClick={() => selectIsland(idx)}
+                        className="w-full bg-slate-100 hover:bg-indigo-50 text-indigo-700 hover:text-indigo-800 font-bold py-3 rounded-xl transition duration-150 border-2 border-dashed border-indigo-200 hover:border-indigo-400 flex items-center justify-center space-x-2"
+                      >
+                        <span>Jelajahi Pulau</span>
+                        <ArrowRight className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {completedIslands.length === islands.length && (
+              <div className="mt-10 bg-gradient-to-r from-amber-500 to-yellow-500 rounded-3xl p-6 text-white text-center shadow-lg">
+                <h3 className="text-xl font-extrabold flex items-center justify-center gap-2">
+                  🎉 Selamat! Kamu Menyelesaikan Semua Pulau!
+                </h3>
+                <p className="text-sm font-semibold mt-1 opacity-90">Kamu adalah Juara Bahasa Indonesia Kelas 3 SD yang Hebat!</p>
+                <button
+                  onClick={() => setGameState('finished')}
+                  className="mt-4 bg-white text-amber-700 font-black px-6 py-3 rounded-xl shadow-md hover:bg-slate-50 transition"
+                >
+                  Lihat Sertifikat Kelulusanmu 📜
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Active Gameplay Screen */}
+        {gameState === 'play' && (
+          <div className="max-w-3xl mx-auto">
+            {/* Top Indicator / Progress bar */}
+            <div className="flex justify-between items-center mb-4 px-2">
+              <button 
+                onClick={() => setGameState('map')}
+                className="text-sm font-bold text-indigo-700 hover:text-indigo-800 flex items-center space-x-1"
+              >
+                <span>⬅️ Kembali ke Peta</span>
+              </button>
+              <span className="text-sm font-bold text-slate-500 bg-slate-200 px-3 py-1 rounded-full">
+                Tantangan {currentQuestionIdx + 1} dari {islands[currentIsland].challenges.length}
+              </span>
+            </div>
+
+            <div className="w-full bg-slate-200 rounded-full h-3 mb-6">
+              <div 
+                className="bg-indigo-600 h-3 rounded-full transition-all duration-300"
+                style={{ width: `${((currentQuestionIdx + 1) / islands[currentIsland].challenges.length) * 100}%` }}
+              ></div>
+            </div>
+
+            {/* Question Card */}
+            <div className="bg-white rounded-3xl shadow-xl border-2 border-slate-200 overflow-hidden">
+              {/* Challenge Header / Curriculm link */}
+              <div className="bg-slate-50 px-6 py-3 border-b border-slate-100 flex justify-between items-center">
+                <span className="text-xs font-bold text-slate-500 flex items-center gap-1.5 uppercase tracking-wide">
+                  <Compass className="w-3.5 h-3.5 text-indigo-500" /> Target Pembelajaran
+                </span>
+                <button 
+                  onClick={() => speakText(islands[currentIsland].challenges[currentQuestionIdx].question)}
+                  className="text-xs font-bold text-indigo-600 hover:text-indigo-700 flex items-center gap-1"
+                  title="Dengarkan Suara"
+                >
+                  <Volume2 className="w-4 h-4" /> Suara
+                </button>
+              </div>
+
+              <div className="p-6 md:p-8">
+                {/* Context/Reading Text if exists */}
+                {islands[currentIsland].challenges[currentQuestionIdx].context && (
+                  <div className="bg-amber-50/70 rounded-2xl p-5 mb-6 border-2 border-amber-100 text-slate-700 leading-relaxed font-medium">
+                    <span className="text-xs font-black text-amber-800 tracking-wider uppercase block mb-2">📜 Bacaan Penting:</span>
+                    <p className="whitespace-pre-line text-sm md:text-base">
+                      {islands[currentIsland].challenges[currentQuestionIdx].context}
+                    </p>
+                  </div>
+                )}
+
+                {/* Custom rendering for Table-Analysis */}
+                {islands[currentIsland].challenges[currentQuestionIdx].type === 'table-analysis' && (
+                  <div className="mb-6 overflow-x-auto">
+                    <table className="w-full border-collapse border border-slate-300 rounded-xl overflow-hidden shadow-sm">
+                      <thead>
+                        <tr className="bg-indigo-600 text-white">
+                          <th className="border border-slate-300 px-4 py-2 text-left">Nama Anak</th>
+                          <th className="border border-slate-300 px-4 py-2 text-left">Kegemaran/Hobi</th>
+                          <th className="border border-slate-300 px-4 py-2 text-left">Lama Waktu</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {islands[currentIsland].challenges[currentQuestionIdx].tableData.map((row, i) => (
+                          <tr key={i} className={i % 2 === 0 ? "bg-slate-50" : "bg-white"}>
+                            <td className="border border-slate-200 px-4 py-2 font-bold">{row.nama}</td>
+                            <td className="border border-slate-200 px-4 py-2 text-slate-600">{row.hobi}</td>
+                            <td className="border border-slate-200 px-4 py-2 font-bold text-indigo-700">{row.durasi}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+
+                {/* Custom rendering for Poster-Analysis */}
+                {islands[currentIsland].challenges[currentQuestionIdx].type === 'poster-analysis' && (
+                  <div className="mb-6 flex justify-center">
+                    <div className="w-full max-w-sm border-4 border-dashed border-green-500 rounded-3xl p-6 bg-gradient-to-br from-green-50 to-emerald-100 flex flex-col justify-between text-center relative overflow-hidden shadow-md">
+                      <div className="absolute top-2 left-2 text-2xl">🌱</div>
+                      <div className="absolute top-2 right-2 text-2xl">💧</div>
+                      <div className="text-sm font-black text-green-700 uppercase tracking-widest mb-2">Poster Cinta Lingkungan</div>
+                      <div className="bg-white rounded-2xl py-6 px-4 shadow border-2 border-green-200 my-4">
+                        <p className="font-extrabold text-green-800 text-lg leading-snug">
+                          {islands[currentIsland].challenges[currentQuestionIdx].posterText}
+                        </p>
+                      </div>
+                      <span className="text-xs text-green-600 font-bold">Ayo Sayangi Bumi Kita!</span>
+                    </div>
+                  </div>
+                )}
+
+                {/* Main Question */}
+                <h3 className="text-lg md:text-xl font-extrabold text-slate-800 mb-6 leading-snug">
+                  {islands[currentIsland].challenges[currentQuestionIdx].question}
+                </h3>
+
+                {/* Answer Options */}
+                <div className="space-y-3 mb-6">
+                  {islands[currentIsland].challenges[currentQuestionIdx].options.map((option) => {
+                    const isSelected = selectedAnswer === option.id;
+                    const isCorrect = option.id === islands[currentIsland].challenges[currentQuestionIdx].correctAnswer;
+                    
+                    let optionStyle = "border-slate-200 hover:bg-slate-50 hover:border-indigo-300";
+                    if (isSelected) {
+                      optionStyle = "border-indigo-600 bg-indigo-50/50";
+                    }
+                    if (showExplanation) {
+                      if (isCorrect) {
+                        optionStyle = "border-emerald-500 bg-emerald-50 text-emerald-800";
+                      } else if (isSelected) {
+                        optionStyle = "border-rose-500 bg-rose-50 text-rose-800";
+                      } else {
+                        optionStyle = "border-slate-100 opacity-60";
+                      }
+                    }
+
+                    return (
+                      <button
+                        key={option.id}
+                        disabled={showExplanation}
+                        onClick={() => handleAnswerSelection(option.id)}
+                        className={`w-full text-left p-4 rounded-2xl border-2 font-bold text-sm md:text-base flex items-center justify-between transition-all duration-150 ${optionStyle}`}
+                      >
+                        <div className="flex items-center space-x-3">
+                          <span className={`w-8 h-8 rounded-full flex items-center justify-center font-black text-xs md:text-sm ${
+                            isSelected ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600'
+                          }`}>
+                            {option.id}
+                          </span>
+                          <span className="flex-grow">{option.text}</span>
+                        </div>
+
+                        {showExplanation && isCorrect && <CheckCircle className="w-5 h-5 text-emerald-600 flex-shrink-0" />}
+                        {showExplanation && isSelected && !isCorrect && <XCircle className="w-5 h-5 text-rose-600 flex-shrink-0" />}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Hint Button */}
+                {!showExplanation && (
+                  <div className="mb-6">
+                    <details className="group border border-indigo-100 bg-indigo-50/30 rounded-2xl p-4 cursor-pointer">
+                      <summary className="font-extrabold text-xs text-indigo-700 flex items-center gap-1 list-none justify-between">
+                        <span className="flex items-center gap-1.5"><Lightbulb className="w-4 h-4 text-amber-500 fill-amber-300" /> Butuh Bantuan? Klik di sini!</span>
+                        <span className="transition-transform group-open:rotate-180">▼</span>
+                      </summary>
+                      <p className="text-xs text-indigo-900 mt-2 pl-5 font-semibold">
+                        {islands[currentIsland].challenges[currentQuestionIdx].hint}
+                      </p>
+                    </details>
+                  </div>
+                )}
+
+                {/* Explanations & Feedback Box */}
+                {showExplanation && (
+                  <div className={`p-5 rounded-2xl border-2 mb-6 ${
+                    isAnswerCorrect 
+                      ? 'bg-emerald-50 border-emerald-200 text-emerald-900' 
+                      : 'bg-rose-50 border-rose-200 text-rose-900'
+                  }`}>
+                    <div className="flex items-center space-x-2 mb-2">
+                      <span className="text-2xl">{isAnswerCorrect ? "🌟" : "💡"}</span>
+                      <h4 className="font-extrabold text-sm md:text-base">
+                        {isAnswerCorrect ? "Hebat sekali, kamu benar!" : "Kurang tepat, tapi jangan berkecil hati!"}
+                      </h4>
+                    </div>
+                    <p className="text-xs md:text-sm font-semibold opacity-90 pl-8">
+                      {islands[currentIsland].challenges[currentQuestionIdx].explanation}
+                    </p>
+                  </div>
+                )}
+
+                {/* Action Buttons */}
+                <div className="flex justify-end pt-4 border-t border-slate-100">
+                  {!showExplanation ? (
+                    <button
+                      disabled={!selectedAnswer}
+                      onClick={checkAnswer}
+                      className={`px-8 py-3 rounded-2xl font-black text-sm md:text-base flex items-center space-x-2 shadow transition ${
+                        selectedAnswer 
+                          ? 'bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer' 
+                          : 'bg-slate-200 text-slate-400 cursor-not-allowed'
+                      }`}
+                    >
+                      <span>Kirim Jawaban</span>
+                      <Check className="w-5 h-5" />
+                    </button>
+                  ) : (
+                    <button
+                      onClick={nextQuestion}
+                      className="px-8 py-3 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white font-black text-sm md:text-base rounded-2xl flex items-center space-x-2 shadow hover:shadow-lg transition transform hover:-translate-y-0.5"
+                    >
+                      <span>
+                        {currentQuestionIdx + 1 === islands[currentIsland].challenges.length ? "Selesaikan Pulau" : "Tantangan Berikutnya"}
+                      </span>
+                      <ArrowRight className="w-5 h-5" />
+                    </button>
+                  )}
+                </div>
+
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Island Completion Feedback */}
+        {gameState === 'feedback' && (
+          <div className="max-w-md mx-auto text-center bg-white rounded-3xl p-8 shadow-xl border-2 border-slate-200 my-8">
+            <div className="w-20 h-20 bg-amber-100 rounded-full mx-auto flex items-center justify-center text-4xl mb-4 animate-bounce">
+              🎉
+            </div>
+            <h3 className="text-2xl font-black text-slate-800">Pulau Berhasil Dilewati!</h3>
+            <p className="text-slate-600 font-semibold mt-2">
+              Kamu telah menyelesaikan semua tantangan di <span className="text-indigo-600 font-bold">{islands[currentIsland].name}</span>!
+            </p>
+
+            <div className="my-6 bg-slate-50 border border-slate-200 p-4 rounded-2xl">
+              <span className="text-xs font-bold text-slate-400 block uppercase">Tambahan Skor Kamu:</span>
+              <span className="text-3xl font-black text-indigo-600">+50 Poin Bonus</span>
+            </div>
+
+            <div className="space-y-3">
+              <button
+                onClick={() => {
+                  setScore(score + 50);
+                  setGameState('map');
+                }}
+                className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-black py-3 rounded-xl shadow-md"
+              >
+                Kembali ke Peta Utama
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Graduation / Graduation Certificate Screen */}
+        {gameState === 'finished' && (
+          <div className="max-w-3xl mx-auto my-6 animate-fade-in">
+            {/* The Certificate UI */}
+            <div className="bg-white border-[12px] border-amber-400 rounded-3xl p-8 shadow-2xl relative overflow-hidden text-center">
+              
+              {/* Background watermark/patterns */}
+              <div className="absolute top-0 left-0 w-full h-full opacity-[0.03] pointer-events-none flex items-center justify-center">
+                <span className="text-[200px]">👑</span>
+              </div>
+              
+              <div className="relative z-10">
+                <div className="flex justify-center mb-4">
+                  <Award className="w-20 h-20 text-amber-500 fill-amber-300 animate-pulse" />
+                </div>
+                
+                <span className="text-xs font-black tracking-widest text-slate-400 uppercase block mb-1">
+                  Sertifikat Kelulusan Resmi
+                </span>
+                <h2 className="text-3xl md:text-4xl font-black text-slate-800 tracking-tight">
+                  JUARA BAHASA INDONESIA
+                </h2>
+                <div className="w-32 h-1 bg-amber-400 mx-auto my-4 rounded"></div>
+                
+                <p className="text-slate-500 font-medium text-sm md:text-base mt-2">Diberikan dengan bangga kepada Siswa Berprestasi:</p>
+                <h3 className="text-2xl md:text-3xl font-black text-indigo-700 my-4 uppercase tracking-wide">
+                  ✨ {playerName} ✨
+                </h3>
+                
+                <p className="text-slate-600 max-w-lg mx-auto text-sm md:text-base leading-relaxed font-semibold">
+                  Telah sukses menyelesaikan seluruh misi belajar interaktif meliputi kemampuan membaca cerita, tata bahasa dasar, pemahaman komunikasi lisan dan digital tingkat Kelas 3 Sekolah Dasar.
+                </p>
+
+                {/* Score & Badges badge */}
+                <div className="flex justify-center space-x-6 my-6">
+                  <div className="bg-slate-50 border border-slate-200 py-2.5 px-5 rounded-2xl">
+                    <span className="text-xs text-slate-400 font-bold block uppercase">Skor Pencapaian</span>
+                    <span className="text-2xl font-black text-emerald-600">{score} Poin</span>
+                  </div>
+                  <div className="bg-slate-50 border border-slate-200 py-2.5 px-5 rounded-2xl flex flex-col justify-center">
+                    <span className="text-xs text-slate-400 font-bold block uppercase">Predikat</span>
+                    <span className="text-base font-black text-amber-600">Sangat Mahir ⭐</span>
+                  </div>
+                </div>
+
+                <div className="text-xs text-slate-400 mt-6 font-bold">
+                  Tanggal Lulus: {new Date().toLocaleDateString('id-ID', { year: 'numeric', month: 'long', day: 'numeric' })}
+                </div>
+              </div>
+            </div>
+
+            {/* Restart Button */}
+            <div className="flex justify-center mt-8">
+              <button
+                onClick={restartGame}
+                className="bg-slate-800 hover:bg-slate-900 text-white font-black px-8 py-3.5 rounded-2xl flex items-center space-x-2 shadow-lg transition"
+              >
+                <RefreshCw className="w-5 h-5" />
+                <span>Mainkan Lagi Sejak Awal</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+      </main>
+
+      {/* Footer */}
+      <footer className="bg-slate-800 text-slate-400 text-center py-6 border-t border-slate-700">
+        <div className="max-w-5xl mx-auto px-6 text-xs font-semibold flex flex-col md:flex-row justify-between items-center gap-4">
+          <p>© 2026 Game Bahasa Indonesia Kelas 3 SD - Kurikulum Merdeka Interaktif</p>
+          <div className="flex space-x-4">
+            <span className="hover:text-white transition">Hutan Dongeng</span>
+            <span className="hover:text-white transition">Pesan & Wawancara</span>
+            <span className="hover:text-white transition">Tata Bahasa</span>
+            <span className="hover:text-white transition">Digital Sehat</span>
+          </div>
+        </div>
+      </footer>
+    </div>
+  );
+}
